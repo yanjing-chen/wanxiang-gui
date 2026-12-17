@@ -204,7 +204,11 @@ class DictsPage(Adw.PreferencesPage):
             self._log(result_obj.message)
             return
 
-        name = source.stem
+        # 必须与 import_dictionary 写入文件时使用的名字一致，否则挂载名和
+        # 磁盘上的 <name>.dict.yaml 对不上，部署时报 "neither pack source
+        # file ... nor a prebuilt table exists"。用同一函数推导，避免
+        # sogou.wanxiang.dict.yaml 被误挂载成 sogou.wanxiang.dict。
+        name = dicts.safe_dict_name(source.name)
         dicts.mount_dict(self.rime_dir, name, self._log)
         self.refresh_list()
         show_toast(self.window, f"已导入并挂载: {name}")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import gi
@@ -115,7 +116,10 @@ class UpdatePage(Adw.PreferencesPage):
         lock_row.add_suffix(self.lock_switch)
         group.add(lock_row)
 
-        group.add(button_row("版本", "查询本地与最新版本", "检查更新", self._on_check_version))
+        self.check_version_btn = button_row(
+            "版本", "查询本地与最新版本（方案/词库/模型）", "检查更新", self._on_check_version,
+        )
+        group.add(self.check_version_btn)
 
         token_row = row("GitHub Token", "可选，用于突破 API 限流")
         self.token_entry = Gtk.Entry()
@@ -223,9 +227,23 @@ class UpdatePage(Adw.PreferencesPage):
     def _on_check_version(self, _button) -> None:
         config = self._make_config()
         checker = updater.UpdateWorker(config, self._log, lambda *_: None)
-        result = checker.check_version()
-        self._log(result)
-        show_toast(self.window, result)
+        self._log("正在检查版本（方案 / 词库 / 模型）…")
+        self.check_version_btn.set_sensitive(False)
+
+        def run():
+            try:
+                result = checker.check_version()
+            except Exception as exc:  # noqa: BLE001
+                result = f"检查失败: {exc}"
+
+            def on_main():
+                self._log(result)
+                self.check_version_btn.set_sensitive(True)
+                show_toast(self.window, "版本检查完成，详见日志")
+
+            GLib.idle_add(on_main)
+
+        threading.Thread(target=run, daemon=True).start()
 
     def _make_config(self) -> updater.UpdateConfig:
         buffer = self.whitelist_view.get_buffer()
